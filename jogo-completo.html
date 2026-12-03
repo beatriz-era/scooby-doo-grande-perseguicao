@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scooby-Doo: A Grande Perseguição</title>
+  <link rel="icon" type="image/png" href="favicon.ico">
+  <style>
+    :root {
+      --bg: #14101f;
+      --fg: #fff7e0;
+      color-scheme: dark
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      box-sizing: border-box
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center
+    }
+
+    #wrap {
+      width: min(100vw, calc((100vh - 8px)*16/9));
+      aspect-ratio: 16/9;
+      position: relative
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      display: block;
+      border: 3px solid #3b2f5c;
+      box-sizing: border-box;
+      touch-action: none;
+      background: #000
+    }
+  </style>
+</head>
+
+<body>
+  <div id="wrap"><canvas id="c" width="800" height="450"></canvas></div>
+  <!-- Versão em UM arquivo só: CSS e JavaScript estão aqui dentro.
+     As pastas images/ e audio/ e o favicon.ico precisam ficar ao lado deste arquivo. -->
+  <script>
+    "use strict";
+
+    // =====================================================================
+    // PARTE I: CONFIGURAÇÕES: fases, números, textos, nomes dos áudios  (js/config.js)
+    // =====================================================================
+    // ============ CONFIGURAÇÕES: mude os números aqui para ajustar o jogo ============
+    // W e H = tamanho da tela do jogo; SX = posição horizontal do Scooby.
+    const W = 800, H = 450, SX = 230;                       // tela e posição horizontal do Scooby
+    const FONT = '"Press Start 2P",ui-monospace,Menlo,monospace';
+    const GRAVIDADE = 0.62, FORCA_PULO = -13.2;          // física do pulo
+    const PONTOS = {biscoito: 10, fase: 300};            // pontuação (igual em todas as fases): 10 por biscoito + 300 por fase
+    const ESTRELAS = {duas: .4, tres: .75};              // % dos biscoitos da fase: 1 biscoito = 1 estrela, 40% = 2, 75% = 3
+    // quantos arquivos images/<nome>_00.png existem de cada sprite
+    const IMG_COUNT = {walk: 16, run: 7, jump: 10, daphne: 17, fred: 9, shaggy: 18, velma: 14, zombie: 17, ghost: 7, dino: 10, barrel: 8, ball: 8, ext: 8, cookie: 1, down: 1, bg_lab: 1, bg_park: 1, bg_ship: 1};
+    // Cada fase: sp = velocidade, seg = duração aproximada (s), gapMin/gapMax = espaço entre obstáculos (em "quadros" de corrida: menor = obstáculos mais juntos = mais difícil). A velocidade ainda sobe um pouco ao longo da fase.
+    // LEVELS = as 3 fases. n=nome, v=vilão, o=obstáculo, bg=cenário, gf=altura do chão (0 a 1), fr=amigos que aparecem no final.
+    const LEVELS = [
+      {
+        n: 'Circo', vilao: 'Zumbi', dif: 'FÁCIL', cor: '#7ee081', bg: 'bg_park', gf: .885, sky: '#1b1030', v: 'zombie', vf: [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16], vs: 2.5, vy: 0,
+        o: 'ball', os: 1.15, ow: 46, oh: 42, sp: 6, seg: 75, gapMin: 80, gapMax: 120, music: 'circus_1', fr: ['shaggy'], txt: 'Salsicha!'
+      },
+      {
+        n: 'Porão do Navio', vilao: 'Dinossauro', dif: 'MÉDIA', cor: '#f2a93b', bg: 'bg_ship', gf: .915, sky: '#111', v: 'dino', vf: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], vs: 2.6, vy: 0,
+        o: 'barrel', os: 2.3, ow: 60, oh: 50, sp: 7, seg: 90, gapMin: 62, gapMax: 95, music: 'basemant_3', fr: ['velma'], txt: 'Velma!'
+      },
+      {
+        n: 'Laboratório', vilao: 'Fantasma', dif: 'DIFÍCIL', cor: '#ff4d6d', bg: 'bg_lab', gf: .86, sky: '#222', v: 'ghost', vf: [0, 1, 2, 3, 4, 5, 6], vs: 2.4, vy: -55,
+        o: 'ext', os: 1.4, ow: 46, oh: 42, sp: 8, seg: 105, gapMin: 50, gapMax: 75, music: 'labs_2', fr: ['daphne', 'fred'], txt: 'Daphne e Fred!'
+      }
+    ];
+    for (const l of LEVELS) l.len = l.sp * 60 * l.seg;      // tamanho do percurso = velocidade x quadros
+    // Arquivos de áudio reais (pasta audio/). Se faltar algum, o jogo continua e avisa na tela VOLUME.
+    const AUDIO_FILES = {
+      menu: 'menu.mp3', circus_1: 'circus_1.mp3', basemant_3: 'basemant_3.mp3', labs_2: 'labs_2.mp3',
+      cookie: 'collection_cookies.mp3', impact: 'impact.mp3', game_over: 'game_over.mp3', victory: 'victory.mp3', click: 'Menu_bottom.mp3'
+    };
+    // MUSICAS = quais áudios são músicas de fundo (os outros são efeitos).
+    const MUSICAS = ['menu', 'circus_1', 'basemant_3', 'labs_2'];
+    // Página de personagens (só a turma). img = sprite original do projeto.
+    const TURMA = [
+      {n: 'SCOOBY-DOO', k: 'walk', s: 2.2, d: 'Cão medroso e guloso. Perdido da turma, vira herói por um Scooby Snack!'},
+      {n: 'SALSICHA', k: 'shaggy', d: 'Melhor amigo do Scooby. Vive com fome e com medo, mas é leal até o fim.'},
+      {n: 'VELMA', k: 'velma', d: 'O cérebro da turma. Sem os óculos ela não acha as pistas!'},
+      {n: 'FRED', k: 'fred', d: 'Líder da equipe e mestre das armadilhas. Sempre tem um plano.'},
+      {n: 'DAPHNE', k: 'daphne', d: 'Elegante e corajosa. Se mete em encrenca, mas sabe se virar.'}
+    ];
+
+
+    // =====================================================================
+    // PARTE II: ÁUDIO: músicas, efeitos, volume e mudo  (era js/audio.js)
+    // =====================================================================
+    // ============ ÁUDIO: músicas (em loop) e efeitos, com volume geral e mudo ============
+    // Aud = o "painel de som": guarda volume, mudo e todos os sons carregados. Cada função abaixo é um botão desse painel.
+    const Aud = {
+      vol: .7, muted: false, missing: [], a: {}, atual: null, pendente: null,
+      // init: carrega os arquivos da pasta audio/ e avisa no console se algum estiver faltando.
+      init() {
+        const v = Store.get('scooby_audio', {vol: .7, muted: false}); this.vol = v.vol; this.muted = v.muted;
+        for (const k in AUDIO_FILES) {
+          const a = new Audio('audio/' + AUDIO_FILES[k]); a.preload = MUSICAS.includes(k) ? 'metadata' : 'auto';
+          a.addEventListener('error', () => {this.missing.push(AUDIO_FILES[k]); console.warn('Áudio ausente: audio/' + AUDIO_FILES[k])});
+          if (MUSICAS.includes(k)) a.loop = true; this.a[k] = a
+        } this.aplica()
+      },
+      // aplica: coloca o volume atual em todos os sons (a música fica um pouco mais baixa que os efeitos).
+      aplica() {for (const k in this.a) this.a[k].volume = this.muted ? 0 : this.vol * (MUSICAS.includes(k) ? .6 : 1)},
+      // salva: guarda volume e mudo no navegador, para lembrar na próxima vez.
+      salva() {Store.set('scooby_audio', {vol: this.vol, muted: this.muted})},
+      // setVol: muda o volume (de 0 a 1); mexer no volume tira do mudo.
+      setVol(v) {this.vol = Math.max(0, Math.min(1, Math.round(v * 100) / 100)); if (this.vol > 0) this.muted = false; this.aplica(); this.salva()},
+      // toggleMudo: liga ou desliga o mudo.
+      toggleMudo() {this.muted = !this.muted; this.aplica(); this.salva()},
+      // fx: toca um efeito sonoro desde o começo (biscoito, impacto, vitória...).
+      fx(k) {const a = this.a[k]; if (!a) return; a.currentTime = 0; a.play().catch(() => { })},
+      // musica: troca a música de fundo (em loop). Se o navegador bloquear o som, guarda em 'pendente'.
+      musica(k) {
+        if (this.atual === k) return; if (this.atual) this.a[this.atual].pause(); this.atual = k; const a = this.a[k];
+        a.currentTime = 0; a.play().then(() => this.pendente = null).catch(() => this.pendente = k)
+      },   // navegadores bloqueiam som antes do 1º clique
+      // parar: para a música atual.
+      parar() {if (this.atual) this.a[this.atual].pause(); this.atual = null},
+      // desbloqueia: chamado no 1º clique ou tecla; toca a música que estava esperando.
+      desbloqueia() {if (this.pendente) {const k = this.pendente; this.pendente = null; this.atual = null; this.musica(k)} }
+    };
+
+
+    // =====================================================================
+    // PARTE III: SALVAMENTO: ranking e recordes  (era js/storage.js)
+    // =====================================================================
+    // ============ SALVAMENTO NO NAVEGADOR (localStorage) ============
+    // Store = ler e gravar dados no navegador (localStorage). O try/catch evita erro se o navegador bloquear.
+    const Store = {
+      get(k, d) {try {const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v} catch (e) {return d} },
+      set(k, v) {try {localStorage.setItem(k, JSON.stringify(v))} catch (e) { } }
+    };
+    // Ranking: top 10, maior pontuação primeiro. Nunca é apagado ao iniciar partida nova.
+    const Rank = {
+      list: Store.get('scooby_ranking_v2', []),
+      // add: insere uma pontuação, ordena da maior para a menor e mantém só as 10 melhores.
+      add(nome, pontos, biscoitos) {
+        const e = {nome, pontos, biscoitos, id: Date.now()}; this.list.push(e);
+        this.list.sort((a, b) => b.pontos - a.pontos || a.id - b.id); this.list = this.list.slice(0, 10); Store.set('scooby_ranking_v2', this.list); return e.id
+      }
+    };
+    // Recordes por fase: {melhor tempo, melhor nº de estrelas}
+    const Records = Store.get('scooby_recordes_v1', {});
+    // salvaRecorde: guarda o melhor tempo e as melhores estrelas da fase; devolve true se bateu o recorde de tempo.
+    function salvaRecorde(i, tempo, estrelas) {
+      const r = Records[i] || {tempo: 1e9, estrelas: 0}; const novo = tempo < r.tempo;
+      Records[i] = {tempo: Math.min(r.tempo, tempo), estrelas: Math.max(r.estrelas, estrelas)}; Store.set('scooby_recordes_v1', Records); return novo
+    }
+
+
+    // =====================================================================
+    // PARTE IV: REGRAS DO JOGO: movimento, colisão, biscoitos, pontuação, teclado/mouse  (era js/jogo.js)
+    // =====================================================================
+    // ============ LÓGICA DO JOGO: estados, movimento, colisão, pontuação, entrada ============
+    // cv = o <canvas> do HTML; g = a "caneta" que desenha nele.
+    const cv = document.getElementById('c'), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+    // ---- Imagens (images/<nome>_00.png) ----
+    // Carrega todas as imagens: IM.run[0], IM.run[1]... 'loaded' conta quantas já chegaram (para mostrar CARREGANDO...).
+    const IM = {}; let loaded = 0, total = 0;
+    for (const k in IMG_COUNT) {
+      IM[k] = []; for (let i = 0; i < IMG_COUNT[k]; i++) {
+        total++; const im = new Image(); im.onload = im.onerror = () => loaded++;
+        im.src = 'images/' + k + '_' + String(i).padStart(2, '0') + '.png'; IM[k].push(im)
+      }
+    }
+    // Prepara os áudios.
+    Aud.init();
+    // ---- Estados: menu, levels, chars, rank, volume (telas) | play, pause, hit, reunion, clear, over, win (jogo) ----
+    // TELAS = estados que mostram menus com botões.
+    const TELAS = ['menu', 'levels', 'chars', 'rank', 'volume', 'pause', 'over', 'clear', 'win'];
+    // S = estado atual; L = fase atual (0, 1, 2); lv = dados da fase; t e ui = relógios de animação; fade = escurecimento da transição.
+    let S = 'menu', L = 0, lv = LEVELS[0], t = 0, ui = 0, fade = 1;                 // t = relógio das animações, ui = relógio dos textos piscando
+    // Pontuação: score = total da aventura; scoreIni = total ao começar a fase (volta a ele ao tentar de novo); registrada = evita salvar duas vezes no ranking.
+    let score = 0, scoreIni = 0, runCookies = 0, runCookiesIni = 0, registrada = true, ultimoId = 0;   // pontuação da aventura
+    // Fase atual: biscoitos pegos, biscoitos que apareceram, distância percorrida, velocidade e tempo.
+    let cookies = 0, cTotal = 0, dist = 0, speed = 0, levelT = 0, resultado = null;                    // dados da fase atual
+    // Scooby (sy = altura, vy = velocidade vertical, air = no ar), obstáculos (obs), biscoitos (cks), vilão (vx) e cenário (bgx).
+    let sy = 0, vy = 0, air = false, airT = 0, obs = [], cks = [], nextO = 0, vx = -40, vtx = 40, fx = 0, stage = 'run', bgx = 0, hitT = 0, reT = 0;
+    // hold = segurando o pulo; down = segurando "descer"; sel = botão selecionado; btns = botões da tela.
+    let hold = false, down = false, sel = 0, btns = [];
+    // gy: altura do chão na tela, conforme o cenário da fase.
+    function gy() {return Math.round(H * lv.gf)}                                          // altura do chão
+    // vwid: largura típica do vilão (para posicioná-lo atrás do Scooby).
+    function vwid() {const a = IM[lv.v], ws = lv.vf.map(i => a[i].width || 40).sort((x, y) => x - y); return ws[ws.length >> 1] * lv.vs}
+    // go: troca de tela e ativa a transição escura.
+    function go(s) {S = s; sel = 0; fade = 1}
+    // ---- Começar / reiniciar ----
+    // startLevel: zera tudo e começa a fase l (0, 1 ou 2).
+    function startLevel(l) {
+      L = l; lv = LEVELS[l]; S = 'play'; stage = 'run'; dist = 0; speed = lv.sp; sy = gy(); vy = 0; air = false; obs = []; cks = []; nextO = 500; fx = 0; bgx = 0;
+      cookies = 0; cTotal = 0; levelT = 0; hitT = 0; reT = 0; hold = false; down = false; vtx = SX - 34 - vwid() / 2; vx = vtx - 90; fade = 1; Aud.musica(lv.music)
+    }
+    // startRun: começa uma aventura nova, com a pontuação zerada.
+    function startRun(l) {score = 0; scoreIni = 0; runCookies = 0; runCookiesIni = 0; registrada = false; startLevel(l)}   // aventura nova
+    // restartLevel: "Tentar novamente" volta a fase ao início, com a pontuação de quando ela começou.
+    function restartLevel() {score = scoreIni; runCookies = runCookiesIni; startLevel(L)}                         // "tentar novamente": fase desde o início
+    // nextLevel: vai para a próxima fase; depois da 3ª mostra a tela final.
+    function nextLevel() {if (L < 2) {scoreIni = score; runCookiesIni = runCookies; startLevel(L + 1)} else {registraPontos(); go('win')} }
+    // toMenu: volta ao menu (e registra a pontuação no ranking, se houver).
+    function toMenu() {registraPontos(); air = false; speed = 6; down = hold = false; go('menu'); Aud.musica('menu')}
+    // pause e resume: pausam e continuam o jogo.
+    function pause() {if (S == 'play') {S = 'pause'; sel = 0} }
+    function resume() {if (S == 'pause') S = 'play'}
+    // Ranking: registra no máximo UMA vez por aventura (flag "registrada")
+    function registraPontos() {
+      if (registrada || score <= 0) return; registrada = true;
+      let nome = prompt('Seu apelido para o RANKING (até 12 letras):', Store.get('scooby_nome', ''));
+      nome = (nome || '').trim().slice(0, 12) || 'JOGADOR'; Store.set('scooby_nome', nome); ultimoId = Rank.add(nome, score, runCookies)
+    }
+    // ---- Fase ----
+    // spawn: cria um obstáculo e os biscoitos, e sorteia a distância até o próximo obstáculo.
+    function spawn() {
+      const x = W + 60; obs.push({x, w: lv.ow, h: lv.oh, f: 0});
+      const gap = speed * (lv.gapMin + Math.random() * (lv.gapMax - lv.gapMin)); nextO = dist + gap;
+      // biscoitos como no jogo original: um arco de 5 sobre o obstáculo + uma fileira de 3 no meio do espaço até o próximo
+      for (let i = 0; i < 5; i++)cks.push({x: x + (i - 2) * 44, y: gy() - 42 - Math.sin(Math.PI * i / 4) * 92});
+      for (let i = 0; i < 3; i++)cks.push({x: x + gap / 2 + (i - 1) * 44, y: gy() - 42});
+      cTotal += 8
+    }
+    function colidiu() {   // regra definitiva: bateu = vermelho, congela, GAME OVER (sem vidas, sem segunda chance)
+      S = 'hit'; hitT = 0; down = hold = false; Aud.fx('impact')
+    }
+    // terminouFase: calcula as estrelas, soma os pontos, salva o recorde e inicia o reencontro com os amigos.
+    function terminouFase() {
+      const r = cTotal ? cookies / cTotal : 0, estrelas = cookies == 0 ? 0 : r >= ESTRELAS.tres ? 3 : r >= ESTRELAS.duas ? 2 : 1, pts = PONTOS.fase + cookies * PONTOS.biscoito; score += PONTOS.fase;   // os biscoitos já foram somados ao pegar
+
+      const novo = salvaRecorde(L, levelT, estrelas); resultado = {tempo: levelT, estrelas, pts, novo, cookies, cTotal};
+      S = 'reunion'; reT = 0; speed = 0; Aud.fx('victory')
+    }
+    // update: roda a cada quadro (~60 vezes por segundo). d = tempo passado, para a velocidade ser igual em qualquer computador.
+    function update(d) {
+      ui += d; if (fade > 0) fade = Math.max(0, fade - .05 * d);
+      // Estado 'hit': tudo parado por um instante (Scooby vermelho) e depois vem o GAME OVER.
+      if (S == 'hit') {hitT += d; if (hitT > 28) {S = 'over'; sel = 0; Aud.parar(); Aud.fx('game_over')} return }     // tudo parado
+      // Estado 'reunion': reencontro com os amigos; depois mostra o resultado.
+      if (S == 'reunion') {reT += d; t += d; if (reT > 120) {S = 'clear'; sel = 0} return }
+      // Fora do jogo (nos menus) só o cenário anda.
+      if (S != 'play') {if (S != 'pause' && S != 'over' && S != 'clear') {t += d; bgx += d * 1.2} return }
+      t += d; levelT += d / 60;
+      let dx = 0;
+      // Corrida: a velocidade sobe um pouco ao longo da fase. No fim (stage 'end') os amigos entram na tela.
+      if (stage == 'run') {
+        const p = dist / lv.len; speed = lv.sp * (1 + .15 * p); dx = speed * d; dist += dx;                 // dificuldade sobe aos poucos
+        if (dist >= nextO && dist < lv.len - 1200) spawn(); if (dist >= lv.len) {stage = 'end'; fx = W + 120}
+      }
+      else {const r = fx - 640, v = Math.min(lv.sp, r * .05 + .25); speed = v; dx = Math.min(v * d, Math.max(0, r)); if (r <= .5 && !air) terminouFase()}
+      bgx += dx; fx -= dx;
+      // Pulo e gravidade: segurar o pulo sobe mais; segurar "descer" cai mais rápido.
+      if (air) {airT += d; let gr = GRAVIDADE; if (down) gr *= 3.2; else if (hold && vy < 0) gr *= .62; vy += gr * d; if (vy > 20) vy = 20; sy += vy * d; if (sy >= gy()) {sy = gy(); vy = 0; air = false} }
+      // Tudo se move para a esquerda na velocidade do cenário; o que saiu da tela é removido.
+      for (const o of obs) {o.x -= dx; o.f += dx * .05} for (const c of cks) c.x -= dx;
+      obs = obs.filter(o => o.x > -100); cks = cks.filter(c => c.x > -40);
+      // sb = caixa do Scooby, usada para detectar colisão.
+      const sb = {x: SX - 34, y: sy - 48, w: 68, h: 46};
+      // Colisão com obstáculo: encerra a tentativa na hora.
+      for (const o of obs) {const oy = gy() - o.h; if (sb.x < o.x + o.w / 2 - 6 && sb.x + sb.w > o.x - o.w / 2 + 6 && sb.y < oy + o.h - 6 && sb.y + sb.h > oy + 4) {colidiu(); return } }
+      // Pegar biscoito: ele some, e o contador e os pontos sobem.
+      for (let i = cks.length - 1; i >= 0; i--) {const c = cks[i]; if (Math.abs(c.x - SX) < 44 && Math.abs(c.y - (sy - 30)) < 44) {cks.splice(i, 1); cookies++; runCookies++; score += PONTOS.biscoito; Aud.fx('cookie')} }   // biscoito some e o contador sobe
+      vx += (vtx - vx) * .06 * d
+    }
+    // ---- Botões de cada tela ----
+    // buttons: devolve a lista de botões da tela atual (t = texto, a = ação, x/y = posição, w/h = tamanho).
+    function buttons() {
+      const col = (a, x, y, w, h, gap) => a.map((b, i) => ({...b, x, y: y + i * gap, w, h}));
+      switch (S) {
+        case 'menu': return col([{t: 'JOGAR', a: () => startRun(0)}, {t: 'FASES', a: () => go('levels')}, {t: 'PERSONAGENS', a: () => go('chars')}, {t: 'RANKING', a: () => go('rank')}, {t: 'VOLUME', a: () => go('volume')}], 250, 146, 300, 38, 46);
+        case 'levels': return [...LEVELS.map((l, i) => ({t: '', a: () => startRun(i), draw: desenhaFase, i, x: 80, y: 92 + i * 84, w: 640, h: 74})), {t: 'VOLTAR', a: toMenu, x: 300, y: 352, w: 200, h: 40}];
+        case 'chars': case 'rank': return [{t: 'VOLTAR AO MENU', a: () => go('menu'), x: 260, y: 392, w: 280, h: 40}];
+        case 'volume': return [{t: '-', a: () => Aud.setVol(Aud.vol - .1), x: 180, y: 176, w: 44, h: 40}, {t: '+', a: () => Aud.setVol(Aud.vol + .1), x: 576, y: 176, w: 44, h: 40},
+        {t: Aud.muted ? 'ATIVAR SOM' : 'SILENCIAR TUDO', a: () => Aud.toggleMudo(), x: 250, y: 250, w: 300, h: 40}, {t: 'VOLTAR', a: () => go('menu'), x: 250, y: 306, w: 300, h: 40}];
+        case 'pause': return col([{t: 'CONTINUAR A FASE', a: resume}, {t: 'VOLTAR AO MENU', a: toMenu}], 230, 215, 340, 44, 56);
+        case 'over': return col([{t: 'TENTAR NOVAMENTE', a: restartLevel}, {t: 'VOLTAR AO MENU', a: toMenu}], 230, 250, 340, 44, 56);
+        case 'clear': return col([{t: L < 2 ? 'PRÓXIMA FASE' : 'VER O FINAL', a: nextLevel}, {t: 'VOLTAR AO MENU', a: toMenu}], 250, 300, 300, 40, 50);
+        case 'win': return [{t: 'VER RANKING', a: () => go('rank'), x: 120, y: 384, w: 260, h: 40}, {t: 'VOLTAR AO MENU', a: toMenu, x: 420, y: 384, w: 260, h: 40}]
+      }
+      return []
+    }
+    // clique: toca o som e executa a ação do botão.
+    function clique(i) {if (!btns[i]) return; Aud.fx('click'); btns[i].a()}
+    // ---- Entrada (teclado e mouse/toque) ----
+    // NAV = setas para cima e para baixo nos menus; VOLTA = o que a tecla Esc faz em cada tela.
+    const NAV = {ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1}, VOLTA = {levels: toMenu, chars: () => go('menu'), rank: () => go('menu'), volume: () => go('menu'), pause: resume};
+    // menuNav: move a seleção entre os botões.
+    function menuNav(d) {const n = btns.length; if (n) sel = (sel + d + n) % n}
+    // pressJump: faz o Scooby pular (só se estiver no chão).
+    function pressJump() {if (S == 'play' && stage == 'run' && !air) {vy = FORCA_PULO; air = true; airT = 0} hold = true}
+    // Teclado: nos menus navega e confirma; no jogo controla o Scooby.
+    addEventListener('keydown', e => {
+      Aud.desbloqueia(); const c = e.code;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'Enter', 'KeyQ', 'KeyR', 'Escape'].includes(c)) e.preventDefault();
+      if (TELAS.includes(S)) {
+        if (e.repeat && c != 'ArrowLeft' && c != 'ArrowRight') return;
+        if (NAV[c]) menuNav(NAV[c]);
+        else if (S == 'volume' && (c == 'ArrowLeft' || c == 'ArrowRight')) Aud.setVol(Aud.vol + (c == 'ArrowRight' ? .05 : -.05));
+        else if (c == 'Enter' || c == 'Space') clique(sel);
+        else if ((c == 'Escape' || c == 'Backspace') && VOLTA[S]) VOLTA[S]();
+        else if (c == 'KeyQ' && S == 'pause') resume();
+        return
+      }
+      if (e.repeat) return;
+      if (c == 'KeyQ') {pause(); return }
+      if (c == 'KeyR' && (S == 'play' || S == 'hit')) {restartLevel(); return }
+      if (c == 'ArrowDown' || c == 'KeyS') down = true; else if (c == 'ArrowUp' || c == 'KeyW' || c == 'Space' || c == 'Enter') pressJump()
+    });
+    // Soltar a tecla: para de descer e de segurar o pulo.
+    addEventListener('keyup', e => {const c = e.code; if (c == 'ArrowDown' || c == 'KeyS') down = false; if (c == 'ArrowUp' || c == 'KeyW' || c == 'Space') hold = false});
+    // Se a janela perder o foco, o jogo pausa.
+    addEventListener('blur', () => {down = hold = false; pause()});
+    // pos: converte a posição do mouse/toque para as coordenadas do jogo (800x450).
+    function pos(e) {const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height}}
+    // dentro: o ponto está dentro do retângulo?
+    function dentro(p, b) {return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h}
+    // SLIDER = área do controle deslizante de volume.
+    const SLIDER = {x: 240, y: 182, w: 320, h: 28}; let arrastando = false;
+    function slider(p) {Aud.setVol((p.x - SLIDER.x) / SLIDER.w)}
+    // Mouse e toque: mover seleciona o botão e clicar executa. Durante o jogo, tocar na tela faz pular.
+    cv.addEventListener('pointermove', e => {if (!TELAS.includes(S)) return; const p = pos(e); if (arrastando) slider(p); btns.forEach((b, i) => {if (dentro(p, b)) sel = i})});
+    cv.addEventListener('pointerdown', e => {
+      e.preventDefault(); Aud.desbloqueia(); const p = pos(e);
+      if (TELAS.includes(S)) {
+        if (S == 'volume' && dentro(p, {x: SLIDER.x - 8, y: SLIDER.y - 8, w: SLIDER.w + 16, h: SLIDER.h + 16})) {arrastando = true; slider(p); return }
+        for (let i = 0; i < btns.length; i++)if (dentro(p, btns[i])) {sel = i; clique(i); break} return
+      }
+      if (S == 'play' && dentro(p, {x: W - 48, y: 46, w: 40, h: 32})) {pause(); return }
+      pressJump()
+    });
+    addEventListener('pointerup', () => {hold = false; arrastando = false});
+
+
+    // =====================================================================
+    // PARTE V: DESENHO: cenário, HUD e todas as telas  (era js/telas.js)
+    // =====================================================================
+    // ============ DESENHO: sprites, cenário, HUD e todas as telas ============
+    const RED = new Map();   // cópias avermelhadas dos frames do Scooby (feitas só uma vez)
+    // copiaVermelha: cria uma cópia do sprite com tom vermelho (efeito ao bater), mantendo os pixels.
+    function copiaVermelha(img) {
+      let c = RED.get(img); if (!c) {
+        c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d');
+        x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(255,40,40,.6)'; x.fillRect(0, 0, c.width, c.height); RED.set(img, c)
+      } return c
+    }
+    // desenha um sprite com a base centralizada em (x,y); sem suavização = pixel art nítida
+    function sp(img, x, y, s, flip, alpha) {
+      if (!img || img.complete === false || !img.width) return; const w = img.width * s, h = img.height * s;
+      g.save(); if (alpha != null) g.globalAlpha = alpha; g.translate(Math.round(x), Math.round(y)); if (flip) g.scale(-1, 1); g.drawImage(img, Math.round(-w / 2), Math.round(-h), Math.round(w), Math.round(h)); g.restore()
+    }
+    // cenário contínuo: imagem + espelho numa faixa só (sem emendas)
+    const STRIPS = {};
+    function strip(k) {
+      if (STRIPS[k]) return STRIPS[k]; const im = IM[k][0]; if (!im.width) return null;
+      const tw = Math.round(im.width * H / im.height), c = document.createElement('canvas'); c.width = tw * 2; c.height = H; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+      x.drawImage(im, 0, 0, tw, H); x.save(); x.translate(tw * 2, 0); x.scale(-1, 1); x.drawImage(im, 0, 0, tw, H); x.restore(); return STRIPS[k] = c
+    }
+    // drawBG: desenha o cenário rolando; bgx é o quanto ele já andou.
+    function drawBG(l) {
+      g.fillStyle = l.sky; g.fillRect(0, 0, W, H); const s = strip(l.bg); if (!s) return;
+      const off = Math.floor(bgx) % s.width; g.drawImage(s, -off, 0); if (off > s.width - W) g.drawImage(s, s.width - off, 0)
+    }
+    // T: escreve texto com sombra preta (texto, x, y, tamanho, cor, alinhamento).
+    function T(s, x, y, sz, col, al) {g.font = sz + 'px ' + FONT; g.textAlign = al || 'left'; g.fillStyle = '#000'; g.fillText(s, x + 2, y + 2); g.fillStyle = col || '#fff7e0'; g.fillText(s, x, y)}
+    // panel: caixa escura com borda laranja. shade: escurece a tela toda. estrelas: monta ★★☆.
+    function panel(x, y, w, h) {g.fillStyle = 'rgba(10,6,24,.86)'; g.fillRect(x, y, w, h); g.strokeStyle = '#f2a93b'; g.lineWidth = 3; g.strokeRect(x, y, w, h)}
+    function estrelas(n) {return '★'.repeat(n) + '☆'.repeat(3 - n)}
+    function shade(a) {g.fillStyle = 'rgba(10,6,24,' + a + ')'; g.fillRect(0, 0, W, H)}
+    // scooby: escolhe o quadro certo (pulo, andar ou correr) e desenha; 'vermelho' usa a cópia avermelhada.
+    function scooby(x, y, mode, vermelho) {
+      let a, i;
+      if (air) {a = IM.jump; const p = Math.min(.999, airT / 42); i = Math.max(1, Math.min(a.length - 2, Math.floor(p * (a.length - 2)) + 1))}
+      else if (mode == 'walk') {a = IM.walk; i = Math.floor(t * .18) % a.length}
+      else {a = IM.run; i = Math.floor(t * .35 * ((speed || lv.sp) / 6) + .5) % a.length}
+      const sq = (down && !air && S == 'play') ? .82 : 1;
+      let img = a[i]; if (vermelho && img.width) img = copiaVermelha(img);
+      if (sq != 1) {g.save(); g.translate(x, y); g.scale(1, sq); sp(img, 0, 0, 2.7); g.restore()} else sp(img, x, y, 2.7)
+    }
+    // ---- botões ----
+    // drawButtons: desenha todos os botões da tela; o selecionado fica laranja.
+    function drawButtons() {
+      btns = buttons(); if (sel >= btns.length) sel = 0;
+      btns.forEach((b, i) => {
+        const f = i == sel;
+        if (b.draw) {b.draw(b, f); return }
+        g.fillStyle = f ? '#f2a93b' : 'rgba(10,6,24,.9)'; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = f ? '#fff7e0' : '#f2a93b'; g.lineWidth = 3; g.strokeRect(b.x, b.y, b.w, b.h);
+        g.font = '12px ' + FONT; g.textAlign = 'center'; g.fillStyle = f ? '#14101f' : '#fff7e0'; g.fillText(b.t, b.x + b.w / 2, b.y + b.h / 2 + 5)
+      })
+    }
+    // desenhaFase: desenha uma linha da tela FASES (vilão, dificuldade, estrelas e recorde).
+    function desenhaFase(b, f) {
+      const l = LEVELS[b.i], r = Records[b.i];
+      g.fillStyle = f ? 'rgba(60,40,10,.95)' : 'rgba(10,6,24,.9)'; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = f ? '#fff7e0' : l.cor; g.lineWidth = 3; g.strokeRect(b.x, b.y, b.w, b.h);
+      const im = IM[l.v][l.vf[0]]; sp(im, b.x + 60, b.y + b.h - 8, Math.min(1.3, 56 / (im.height || 56)));
+      T('FASE ' + (b.i + 1) + ' - ' + l.n.toUpperCase(), b.x + 120, b.y + 28, 13); T('Vilão: ' + l.vilao, b.x + 120, b.y + 50, 9, '#fff'); T('Dificuldade: ' + l.dif, b.x + 120, b.y + 66, 9, l.cor);
+      T(r ? estrelas(r.estrelas) : '☆☆☆', b.x + b.w - 14, b.y + 30, 18, '#f2c94c', 'right'); T(r ? 'Recorde ' + r.tempo.toFixed(1) + 's' : 'Sem recorde', b.x + b.w - 14, b.y + 56, 8, '#fff', 'right')
+    }
+    // ---- jogo ----
+    // drawGame: desenha a fase em camadas: cenário > biscoitos > obstáculos > amigos > vilão > Scooby > HUD.
+    function drawGame() {
+      drawBG(lv); const base = gy();
+      for (const c of cks) {const b = Math.sin(t * .1 + c.x * .02) * 3; sp(IM.cookie[0], c.x, c.y + b + 10, .75)}   // Scooby Snack (images/cookie_00.png)
+      for (const o of obs) {
+        const a = IM[lv.o], f = Math.floor(o.f) % a.length;
+        if (lv.o == 'ext') sp(a[f], o.x, base - 26 + a[f].height * lv.os / 2, lv.os); else sp(a[f], o.x, base + 4, lv.os)
+      }
+      if (stage != 'run') lv.fr.forEach((n, i) => sp(IM[n][0], fx + i * 70, base + 6, 1.05, true));
+      const vf = lv.vf, vi = vf[Math.floor(t * .22 * lv.sp / 6) % vf.length], fl = lv.v == 'ghost' ? Math.sin(t * .08) * 10 : 0;
+      sp(IM[lv.v][vi], vx, base + 8 + lv.vy + fl, lv.vs, false, lv.v == 'ghost' ? .88 : 1);
+      scooby(SX, sy + 4, (stage == 'end' && speed < 3) ? 'walk' : 'run', S == 'hit' || S == 'over');
+      // HUD
+      g.fillStyle = 'rgba(10,6,24,.6)'; g.fillRect(0, 0, W, 40);
+      sp(IM.cookie[0], 34, 36, .7); T('x' + cookies, 56, 27, 14); T('PONTOS ' + String(score).padStart(5, '0'), W / 2, 27, 14, '#fff7e0', 'center');
+      T(levelT.toFixed(1) + 's', W - 16, 27, 12, '#fff7e0', 'right');
+      const p = Math.min(1, dist / lv.len); g.fillStyle = '#3b2f5c'; g.fillRect(150, 44, 500, 6); g.fillStyle = '#f2a93b'; g.fillRect(150, 44, 500 * p, 6);
+      T('FASE ' + (L + 1) + ': ' + lv.n.toUpperCase(), W / 2, 68, 10, '#fff7e0', 'center');
+      if (S == 'play') {g.fillStyle = 'rgba(10,6,24,.7)'; g.fillRect(W - 48, 46, 40, 32); g.fillStyle = '#fff7e0'; g.fillRect(W - 36, 53, 6, 18); g.fillRect(W - 24, 53, 6, 18)}
+      if (S == 'play' && dist < 420 && Math.floor(ui / 15) % 2 == 0) T('PEGUE OS SCOOBY SNACKS!', W / 2, H - 34, 11, '#f2c94c', 'center');
+      T('↑/W/ESPAÇO: PULAR   ↓/S: DESCER   Q: PAUSA   R: RECOMEÇAR', W / 2, H - 8, 8, '#fff7e0', 'center')
+    }
+    // fundoMenu: cenário escurecido que fica atrás dos menus.
+    function fundoMenu() {lv = LEVELS[0]; drawBG(lv); shade(.55); air = false}
+    // draw: desenha a tela certa conforme o estado S (menu, fases, personagens, ranking, volume, final ou jogo).
+    function draw() {
+      if (loaded < total) {g.fillStyle = '#14101f'; g.fillRect(0, 0, W, H); T('CARREGANDO...', W / 2, H / 2, 16, '#fff', 'center'); return }
+      // Cada bloco abaixo desenha uma tela; os botões vêm de drawButtons().
+      if (S == 'menu') {
+        fundoMenu();
+        T('SCOOBY-DOO', W / 2, 66, 40, '#f2a93b', 'center'); T('A GRANDE PERSEGUIÇÃO', W / 2, 102, 18, '#fff7e0', 'center');
+        sy = gy(); speed = 6; scooby(120, H * .82, 'run');['shaggy', 'velma', 'daphne', 'fred'].forEach((n, i) => sp(IM[n][0], 590 + i * 50, H * .82 + 8, .7, true));
+        T('Scooby se perdeu da turma! Fuja dos vilões e pegue os Scooby Snacks.', W / 2, 130, 9, '#fff', 'center'); drawButtons()
+      }
+      else if (S == 'levels') {fundoMenu(); T('FASES', W / 2, 64, 28, '#f2a93b', 'center'); drawButtons()}
+      else if (S == 'chars') {
+        fundoMenu(); T('A TURMA', W / 2, 52, 26, '#f2a93b', 'center');
+        TURMA.forEach((c, i) => {
+          const x = 24 + i * 152, im = c.k == 'walk' ? IM.walk[0] : IM[c.k][0]; panel(x, 70, 144, 300);
+          sp(im, x + 72, 190, c.s || Math.min(1.3, 110 / (im.height || 110))); T(c.n, x + 72, 214, 9, '#f2a93b', 'center');
+          const pal = c.d.split(' '); let linha = '', y = 236; for (const w of pal) {
+            const tt = linha ? linha + ' ' + w : w; g.font = '8px ' + FONT;
+            if (g.measureText(tt).width > 128 && linha) {T(linha, x + 8, y, 8, '#fff'); y += 14; linha = w} else linha = tt
+          } T(linha, x + 8, y, 8, '#fff')
+        }); drawButtons()
+      }
+      else if (S == 'rank') {
+        fundoMenu(); panel(120, 70, 560, 310); T('RANKING', W / 2, 58, 26, '#f2a93b', 'center');
+        const cor = ['#f2c94c', '#d0d0d8', '#d08b4c'];
+        if (!Rank.list.length) T('Ainda sem pontuações. Complete uma aventura!', W / 2, 230, 10, '#fff', 'center');
+        Rank.list.forEach((e, i) => {
+          const y = 106 + i * 27, c = cor[i] || '#fff7e0'; if (e.id == ultimoId) {g.fillStyle = 'rgba(242,169,59,.25)'; g.fillRect(128, y - 17, 544, 24)}
+          T((i + 1) + 'º', 150, y, i < 3 ? 14 : 11, c); T(e.nome, 215, y, i < 3 ? 14 : 11, c); T(e.biscoitos + ' biscoitos', 470, y, 8, '#fff', 'right'); T(e.pontos + ' pts', 655, y, i < 3 ? 14 : 11, c, 'right')
+        }); drawButtons()
+      }
+      else if (S == 'volume') {
+        fundoMenu(); panel(130, 70, 540, 290); T('VOLUME', W / 2, 116, 24, '#f2a93b', 'center');
+        g.fillStyle = '#3b2f5c'; g.fillRect(SLIDER.x, SLIDER.y, SLIDER.w, SLIDER.h); const v = Aud.muted ? 0 : Aud.vol; g.fillStyle = Aud.muted ? '#6b5b8a' : '#f2a93b'; g.fillRect(SLIDER.x, SLIDER.y, SLIDER.w * v, SLIDER.h);
+        g.fillStyle = '#fff7e0'; g.fillRect(SLIDER.x + SLIDER.w * v - 4, SLIDER.y - 6, 8, SLIDER.h + 12);
+        T(Aud.muted ? 'MUDO' : Math.round(Aud.vol * 100) + '%', W / 2, 160, 12, '#fff', 'center'); T('← → ajustam o volume (músicas e efeitos)', W / 2, 338, 8, '#fff', 'center');
+        if (Aud.missing.length) T('Áudio ausente: ' + [...new Set(Aud.missing)].join(', '), W / 2, 354, 7, '#ff4d6d', 'center'); drawButtons()
+      }
+      else if (S == 'win') {
+        lv = LEVELS[0]; drawBG(lv); shade(.6); T('A TURMA ESTÁ REUNIDA!', W / 2, 70, 24, '#f2a93b', 'center');
+        const b = H * .66;['shaggy', 'velma', 'daphne', 'fred'].forEach((n, i) => sp(IM[n][0], 330 + i * 85, b, 1.05, true)); air = false; speed = 0; scooby(170, b + 4, 'walk');
+        T('Scooby cruzou o circo, o navio e o laboratório e encontrou todo mundo!', W / 2, 350, 9, '#fff', 'center');
+        T('PONTOS TOTAIS ' + score + '   BISCOITOS ' + runCookies, W / 2, 372, 11, '#fff7e0', 'center'); drawButtons()
+      }
+      else { // telas de jogo
+        drawGame();
+        if (S == 'pause') {shade(.6); panel(70, 110, 660, 230); T('PAUSA', W / 2, 165, 24, '#f2a93b', 'center'); drawButtons()}
+        if (S == 'over') {
+          shade(.35); panel(70, 90, 660, 250); T('GAME OVER', W / 2, 150, 26, '#ff4d6d', 'center'); T('Pontos: ' + score + '   Biscoitos da fase: ' + cookies, W / 2, 195, 11, '#fff', 'center');
+          T('Tempo: ' + levelT.toFixed(1) + 's', W / 2, 222, 10, '#fff7e0', 'center'); drawButtons()
+        }
+        if (S == 'reunion' && Math.floor(ui / 20) % 2) T('FASE COMPLETA!', W / 2, H / 2 - 30, 22, '#f2a93b', 'center');
+        if (S == 'clear') {
+          shade(.7); panel(70, 40, 660, 370); const r = resultado; T('FASE ' + (L + 1) + ' COMPLETA!', W / 2, 84, 22, '#f2a93b', 'center');
+          T(estrelas(r.estrelas), 270, 138, 30, '#f2c94c', 'center'); T('Scooby encontrou ' + lv.txt, 270, 168, 10, '#fff', 'center');
+          T('Tempo: ' + r.tempo.toFixed(1) + 's   Biscoitos: ' + r.cookies + '/' + r.cTotal, 270, 196, 10, '#fff', 'center');
+          T('Recorde da fase: ' + Records[L].tempo.toFixed(1) + 's ' + (r.novo ? 'NOVO!' : ''), 270, 222, 9, r.novo ? '#7ee081' : '#fff7e0', 'center');
+          T('+' + r.pts + ' pontos (total ' + score + ')', 270, 248, 10, '#fff', 'center');
+          ['shaggy', 'velma', 'daphne', 'fred'].forEach((n, i) => sp(IM[n][0], 510 + i * 52, 270, .62, true)); air = false;
+          scooby(640, 282, 'walk'); drawButtons()
+        }
+      }
+      if (fade > 0) {g.fillStyle = 'rgba(0,0,0,' + fade + ')'; g.fillRect(0, 0, W, H)}
+    }   // transição suave entre telas
+
+    // ---- Laço principal: fica AQUI (último arquivo carregado) para que draw() já exista quando começar ----
+    let last = performance.now();
+    function loop(n) {const d = Math.min(3, (n - last) / 16.667); last = n; update(d); draw(); requestAnimationFrame(loop)}
+    requestAnimationFrame(loop);
+    Aud.musica('menu');   // se o navegador bloquear o som, ele começa no primeiro clique/tecla
+
+
+  </script>
+</body>
+
+</html>

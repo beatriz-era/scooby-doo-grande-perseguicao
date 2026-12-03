@@ -1,0 +1,34 @@
+Scooby-Doo: A Grande Perseguição (v1.0)
+Abra index.html no navegador (Chrome, Firefox ou Edge). Não precisa de servidor nem internet.
+
+CONTROLES
+  Jogo:   ↑ / W / Espaço = pular (segure = pulo mais alto) | ↓ / S = descer mais rápido
+          Q = pausa | R = recomeçar a fase
+  Menus:  ↑ ↓ escolhem, Enter/Espaço confirmam, Esc volta. O mouse também funciona.
+  Volume: ← → ajustam; ou use o controle deslizante com o mouse.
+
+ESTRUTURA
+  index.html        página que carrega tudo
+  style.css         estilo da página
+  js/config.js      <<< COMECE POR AQUI: fases, velocidades, pontos, textos, nomes dos áudios
+  js/audio.js       músicas, efeitos, volume e mudo
+  js/storage.js     salvamento no navegador (ranking e recordes)
+  js/jogo.js        regras: movimento, colisão, biscoitos, pontuação, teclado/mouse
+  js/telas.js       desenho: cenário, HUD, menus e todas as telas
+  images/           sprites e cenários originais (nada foi alterado ou renomeado)
+  audio/            músicas e efeitos (nomes originais do ZIP)
+
+REGRAS
+  Bateu em um obstáculo: Scooby fica vermelho, tudo congela e aparece GAME OVER (sem vidas, sem segunda chance).
+  Muitos biscoitos por fase (arcos sobre os obstáculos e fileiras no chão). Cada um vale 10 pontos.
+  Estrelas: 0 biscoitos = nenhuma, pelo menos 1 = 1 estrela, 40% dos biscoitos = 2, 75% = 3 (ajuste em js/config.js).
+  Fase concluída = +300 pontos.
+  O ranking guarda os 10 melhores e é salvo no navegador (localStorage).
+
+Nota sobre Direitos Autorais: As obras de terceiros reproduzidas neste material têm caráter estritamente ilustrativo e educacional, sem qualquer intuito comercial. Os créditos e direitos patrimoniais pertencem integralmente aos seus autores originais.
+
+Copyright Disclaimer: Under Section 107 of the Copyright Act 1976, allowance is made for "fair use" for purposes such as criticism, comment, news reporting, teaching, scholarship, and research. Fair use is a use permitted by copyright statute that might otherwise be infringing. Non-profit, educational, or personal use tips the balance in favor of fair use. All rights belong to their respective owners.
+
+Fonte das imagens:
+https://www.spriters-resource.com/snes/scoobydoomystery/
+https://www.spriters-resource.com/snes/scoobydoomystery/asset/196242/
