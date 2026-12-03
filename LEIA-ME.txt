@@ -1,34 +1,92 @@
-Scooby-Doo: A Grande Perseguição (v1.0)
-Abra index.html no navegador (Chrome, Firefox ou Edge). Não precisa de servidor nem internet.
-
+SCOOBY-DOO: A GRANDE PERSEGUIÇÃO  (v1.1)
+==========================================
+ 
+SOBRE O JOGO
+  Jogo 2D de navegador em pixel art, no estilo "endless runner" (como o dinossauro do
+  Google e Banana Kong). Scooby se separou da turma e precisa atravessar três lugares
+  assustadores, fugindo de um vilão, pulando obstáculos e coletando Scooby Snacks até
+  reencontrar Salsicha, Velma, Fred e Daphne. Bateu em um obstáculo? Acabou a tentativa.
+  Quanto mais biscoitos e fases você completar, mais alto sobe no ranking.
+ 
+COMO ABRIR
+  1. Extraia o ZIP antes de abrir (não abra de dentro do ZIP).
+  2. Dê dois cliques em index.html (ou em jogo-completo.html). Funciona no Chrome,
+     Firefox ou Edge, sem servidor e sem internet.
+  3. A música só começa depois do primeiro clique ou tecla (regra dos navegadores).
+ 
+AS DUAS VERSÕES DO HTML (use apenas uma)
+  index.html           carrega o código separado, da pasta js/ (mais fácil de organizar)
+  jogo-completo.html   tudo em um arquivo só (CSS + JavaScript), com comentários
+  Atenção: as duas são independentes. Alterar uma não altera a outra.
+ 
 CONTROLES
   Jogo:   ↑ / W / Espaço = pular (segure = pulo mais alto) | ↓ / S = descer mais rápido
-          Q = pausa | R = recomeçar a fase
+          Q = pausa | R = recomeçar a fase | clique/toque na tela também faz pular
   Menus:  ↑ ↓ escolhem, Enter/Espaço confirmam, Esc volta. O mouse também funciona.
   Volume: ← → ajustam; ou use o controle deslizante com o mouse.
-
-ESTRUTURA
-  index.html        página que carrega tudo
-  style.css         estilo da página
-  js/config.js      <<< COMECE POR AQUI: fases, velocidades, pontos, textos, nomes dos áudios
-  js/audio.js       músicas, efeitos, volume e mudo
-  js/storage.js     salvamento no navegador (ranking e recordes)
-  js/jogo.js        regras: movimento, colisão, biscoitos, pontuação, teclado/mouse
-  js/telas.js       desenho: cenário, HUD, menus e todas as telas
-  images/           sprites e cenários originais (nada foi alterado ou renomeado)
-  audio/            músicas e efeitos (nomes originais do ZIP)
-
+ 
+MENU PRINCIPAL
+  JOGAR         começa a aventura na fase 1
+  FASES         escolhe qualquer fase (mostra vilão, dificuldade, estrelas e recorde)
+  PERSONAGENS   apresenta a turma: Scooby, Salsicha, Velma, Fred e Daphne
+  RANKING       top 10 pontuações, salvo no navegador
+  VOLUME        controle deslizante, botões - e +, e silenciar tudo
+ 
+AS TRÊS FASES
+  Fase 1  Circo             vilão: Zumbi        obstáculo: bola colorida   dificuldade: FÁCIL
+  Fase 2  Porão do Navio    vilão: Dinossauro   obstáculo: barris          dificuldade: MÉDIA
+  Fase 3  Laboratório       vilão: Fantasma     obstáculo: extintor        dificuldade: DIFÍCIL
+  Cada fase dura cerca de 75 s, 90 s e 105 s. A velocidade sobe aos poucos durante a fase
+  e os obstáculos ficam mais frequentes e mais juntos a cada fase.
+ 
 REGRAS
-  Bateu em um obstáculo: Scooby fica vermelho, tudo congela e aparece GAME OVER (sem vidas, sem segunda chance).
-  Muitos biscoitos por fase (arcos sobre os obstáculos e fileiras no chão). Cada um vale 10 pontos.
-  Estrelas: 0 biscoitos = nenhuma, pelo menos 1 = 1 estrela, 40% dos biscoitos = 2, 75% = 3 (ajuste em js/config.js).
-  Fase concluída = +300 pontos.
-  O ranking guarda os 10 melhores e é salvo no navegador (localStorage).
-
+  Colisão: Scooby fica vermelho, tudo congela e aparece GAME OVER com TENTAR NOVAMENTE
+  (a fase recomeça do início) e VOLTAR AO MENU. Não há vidas nem segunda chance.
+  Biscoitos: há muitos por fase (arco de 5 sobre cada obstáculo + fileira de 3 no chão).
+  Pontos: 10 por biscoito + 300 por fase concluída.
+  Estrelas: 0 biscoitos = nenhuma | pelo menos 1 = 1 estrela | 40% dos biscoitos = 2 |
+  75% = 3.
+  Fim da fase: Scooby reencontra os amigos e aparece o resultado (tempo, biscoitos,
+  estrelas e recorde da fase). Ao vencer a fase 3 aparece a conclusão final da aventura.
+  Ranking: o apelido é pedido uma vez por aventura (ao terminar ou ao voltar ao menu com
+  pontos). A mesma partida nunca é registrada duas vezes. Ele guarda os 10 melhores.
+ 
+ESTRUTURA DA PASTA
+  index.html           página principal (carrega os arquivos de js/)
+  jogo-completo.html   versão em arquivo único, com comentários
+  favicon.ico          ícone da aba do navegador
+  style.css            estilo da página
+  js/config.js         <<< COMECE POR AQUI: fases, velocidades, pontos, estrelas, textos
+  js/audio.js          músicas, efeitos, volume e mudo
+  js/storage.js        salvamento no navegador (ranking e recordes)
+  js/jogo.js           regras: movimento, colisão, biscoitos, pontuação, teclado/mouse
+  js/telas.js          desenho: cenário, HUD, menus e todas as telas
+  images/              sprites e cenários originais (nada foi alterado ou renomeado)
+  audio/               músicas e efeitos (nomes originais)
+  Os arquivos images/, audio/ e favicon.ico precisam ficar ao lado do HTML.
+ 
+ÁUDIO USADO
+  menu.mp3 (menu) | circus_1.mp3 (fase 1) | basemant_3.mp3 (fase 2) | labs_2.mp3 (fase 3)
+  collection_cookies.mp3 (biscoito) | impact.mp3 (colisão) | game_over.mp3 | victory.mp3
+  Menu_bottom.mp3 (clique nos botões)
+  Se algum arquivo faltar, o jogo continua e a tela VOLUME avisa qual é.
+ 
+COMO MODIFICAR (em js/config.js)
+  Fase mais fácil:        aumente gapMin e gapMax, ou diminua sp (velocidade)
+  Fase mais longa:        aumente seg (duração em segundos)
+  Pulo mais alto:         deixe FORCA_PULO mais negativo (ex.: -14.5)
+  Pontuação:              PONTOS = { biscoito, fase }
+  Estrelas mais fáceis:   diminua ESTRELAS.duas e ESTRELAS.tres
+  Textos dos personagens: lista TURMA
+  Depois de salvar, atualize o navegador com F5 (ou Ctrl+F5).
+  Se algo quebrar: F12 > aba Console mostra o arquivo e a linha do erro.
+  Para apagar ranking e recordes: F12 > Console > localStorage.clear()
+ 
 Nota sobre Direitos Autorais: As obras de terceiros reproduzidas neste material têm caráter estritamente ilustrativo e educacional, sem qualquer intuito comercial. Os créditos e direitos patrimoniais pertencem integralmente aos seus autores originais.
-
+ 
 Copyright Disclaimer: Under Section 107 of the Copyright Act 1976, allowance is made for "fair use" for purposes such as criticism, comment, news reporting, teaching, scholarship, and research. Fair use is a use permitted by copyright statute that might otherwise be infringing. Non-profit, educational, or personal use tips the balance in favor of fair use. All rights belong to their respective owners.
-
+ 
 Fonte das imagens:
 https://www.spriters-resource.com/snes/scoobydoomystery/
 https://www.spriters-resource.com/snes/scoobydoomystery/asset/196242/
+ 
